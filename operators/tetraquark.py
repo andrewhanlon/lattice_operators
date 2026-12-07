@@ -1,15 +1,32 @@
 # tetraquark (two-quark, two-antiquark) operator construction pipeline
 
-from sympy import Eijk, S, eye
+from sympy import Eijk, S, eye, Indexed, Add, Mul, expand
 
-from .operators import Operator, OperatorRepresentation
+from .operators import (
+    AntiQuarkField,
+    Operator,
+    OperatorAdd,
+    OperatorMul,
+    OperatorRepresentation,
+    QuarkField,
+    parse_quark_symbol,
+)
+from .grassmann import GrassmannIndexed, GrassmannSymbol
 from .cubic_rotations import P0
 from .dibaryon import Dibaryon, _format_momentum, _write_h5, momentum_shell_pairs
 from .tensors import Gamma
 
 _GAMMA = Gamma()
 _C = _GAMMA.chargeConj
+_C_MATRIX = _C  # γ4 γ2; C^{-1} = -C = C^T
 _GAMMA_I = (_GAMMA.one, _GAMMA.two, _GAMMA.three)
+
+# Light isospin doublet only. Quarks: (u, d) -> (d, -u).
+# Antiquarks: (ubar, dbar) -> (dbar, -ubar).  Combined with C = γ4γ2 this
+# reproduces continuum light-meson I^G (π, a0, a1 have G=-1; ρ has G=+1).
+_LIGHT_FLAVORS = frozenset({"u", "d"})
+_ISOSPIN_QUARK = {"u": ("d", S.One), "d": ("u", -S.One)}
+_ISOSPIN_ANTIQUARK = {"u": ("d", S.One), "d": ("u", -S.One)}
 
 # Dirac matrices Gamma for meson bilinears qbar Gamma q, keyed by name.
 MESON_GAMMAS = {
@@ -165,6 +182,184 @@ def meson_meson_basis(channels, gammas_a, gammas_b, total_momentum, momentum_she
   return ops, labels
 
 
+def _field_flavor(field):
+  """Return ``(flavor, is_anti)`` for a ``QuarkField`` / ``AntiQuarkField``."""
+  name = field.name
+  if name.endswith("+"):
+    return name[:-1], True
+  return name, False
+
+
+def _require_light_flavor(flavor):
+  if flavor not in _LIGHT_FLAVORS:
+    raise ValueError(
+        "G-parity requires light u/d flavors only; found '{}'".format(flavor))
+
+
+def _g_parity_component(flavor, is_anti, color, dirac):
+  """Apply ``G = C exp(i π I_y)`` to one quark / antiquark Dirac component."""
+  _require_light_flavor(flavor)
+  color = int(color)
+  dirac = int(dirac)
+
+  if is_anti:
+    new_flavor, isospin_sign = _ISOSPIN_ANTIQUARK[flavor]
+    new_field = QuarkField.create(new_flavor)
+    # G qbar_α -> isospin_sign * sum_β C_{βα} q_β  (with C^{-1} = -C absorbed)
+    expr = S.Zero
+    for beta in range(4):
+      coeff = _C_MATRIX[beta, dirac]
+      if coeff != 0:
+        expr += isospin_sign * coeff * new_field[color, beta]
+    return expr
+
+  new_flavor, isospin_sign = _ISOSPIN_QUARK[flavor]
+  new_field = AntiQuarkField.create(new_flavor)
+  # G q_α -> isospin_sign * sum_β C_{αβ} qbar_β
+  expr = S.Zero
+  for beta in range(4):
+    coeff = _C_MATRIX[dirac, beta]
+    if coeff != 0:
+      expr += isospin_sign * coeff * new_field[color, beta]
+  return expr
+
+
+def _g_parity_indexed(indexed):
+  """Apply G-parity to one ``Indexed`` / ``GrassmannIndexed`` quark field."""
+  base = indexed.base
+  if not (isinstance(base, QuarkField) or isinstance(base, AntiQuarkField)):
+    raise TypeError("expected a quark or antiquark field, got {}".format(type(base)))
+  color, dirac = indexed.indices
+  flavor, is_anti = _field_flavor(base)
+  return _g_parity_component(flavor, is_anti, color, dirac)
+
+
+def _g_parity_symbol(symbol):
+  """Apply G-parity to one concrete ``GrassmannSymbol`` quark component."""
+  field, color, dirac, is_anti = parse_quark_symbol(symbol)
+  flavor = field[:-1] if is_anti else field
+  return _g_parity_component(flavor, is_anti, color, dirac)
+
+
+def _g_parity_expr(expr):
+  """Recursively apply G-parity to a sympy field expression."""
+  if isinstance(expr, GrassmannSymbol):
+    return _g_parity_symbol(expr)
+  if isinstance(expr, (Indexed, GrassmannIndexed)) and (
+      isinstance(expr.base, QuarkField) or isinstance(expr.base, AntiQuarkField)):
+    return _g_parity_indexed(expr)
+  if isinstance(expr, QuarkField) or isinstance(expr, AntiQuarkField):
+    raise TypeError("bare quark fields are not supported; use indexed components")
+  if getattr(expr, "is_Atom", False):
+    return expr
+  if isinstance(expr, Add):
+    return Add(*(_g_parity_expr(arg) for arg in expr.args))
+  if isinstance(expr, Mul):
+    return Mul(*(_g_parity_expr(arg) for arg in expr.args))
+  return expr.func(*(_g_parity_expr(arg) for arg in expr.args))
+
+
+def _collect_flavors_expr(expr, flavors):
+  if isinstance(expr, GrassmannSymbol):
+    try:
+      field, _, _, is_anti = parse_quark_symbol(expr)
+    except ValueError:
+      return
+    flavors.add(field[:-1] if is_anti else field)
+    return
+  if isinstance(expr, (Indexed, GrassmannIndexed)) and (
+      isinstance(expr.base, QuarkField) or isinstance(expr.base, AntiQuarkField)):
+    flavor, _ = _field_flavor(expr.base)
+    flavors.add(flavor)
+    return
+  if isinstance(expr, QuarkField) or isinstance(expr, AntiQuarkField):
+    flavor, _ = _field_flavor(expr)
+    flavors.add(flavor)
+    return
+  if getattr(expr, "is_Atom", False):
+    return
+  for arg in getattr(expr, "args", ()):
+    _collect_flavors_expr(arg, flavors)
+
+
+def _collect_flavors(op):
+  flavors = set()
+  if isinstance(op, Operator):
+    _collect_flavors_expr(op.operator, flavors)
+  elif isinstance(op, OperatorMul):
+    for part in op.operators:
+      flavors |= _collect_flavors(part)
+  elif isinstance(op, OperatorAdd):
+    for part in op.operators:
+      flavors |= _collect_flavors(part)
+  elif op == S.Zero:
+    pass
+  else:
+    raise TypeError("unsupported operator type for G-parity: {}".format(type(op)))
+  return flavors
+
+
+def _require_light_operator(op):
+  flavors = _collect_flavors(op)
+  bad = flavors - _LIGHT_FLAVORS
+  if bad:
+    raise ValueError(
+        "G-parity requires light u/d flavors only; found {}".format(sorted(bad)))
+
+
+def _is_vanishing_operator(op):
+  if op == S.Zero:
+    return True
+  if isinstance(op, Operator) and op.zero:
+    return True
+  coeffs = getattr(op, "coefficients", None)
+  if coeffs is None:
+    return False
+  return not any(expand(c) != 0 for c in coeffs.values())
+
+
+def apply_g_parity(op):
+  """Return ``G O G^{-1}`` for a light-flavor ``Operator`` / product / sum.
+
+  Only ``u`` / ``d`` fields are allowed.  Momentum is unchanged.  The overall
+  phase convention is fixed so continuum light-meson ``I^G`` values are
+  reproduced (``π`` has ``G=-1``, ``ρ`` has ``G=+1``).
+  """
+  _require_light_operator(op)
+  if isinstance(op, Operator):
+    return Operator(_g_parity_expr(op.operator), op.momentum)
+  if isinstance(op, OperatorMul):
+    return OperatorMul(*(apply_g_parity(part) for part in op.operators))
+  if isinstance(op, OperatorAdd):
+    return OperatorAdd(*(apply_g_parity(part) for part in op.operators))
+  if op == S.Zero:
+    return S.Zero
+  raise TypeError("unsupported operator type for G-parity: {}".format(type(op)))
+
+
+def project_g_parity(operators, g, labels=None):
+  """Project each operator onto G-parity ``g = ±1`` via ``O_g = O + g G(O)``.
+
+  Returns ``(ops, labels)`` with vanishing projections dropped.  Surviving
+  labels receive a ``_Gp`` / ``_Gm`` suffix.
+  """
+  g = int(g)
+  if g not in (1, -1):
+    raise ValueError("g must be ±1, got {}".format(g))
+  labels = dict(labels or {})
+  suffix = "_Gp" if g == 1 else "_Gm"
+  out_ops = []
+  out_labels = {}
+  for op in operators:
+    projected = op + g * apply_g_parity(op)
+    if _is_vanishing_operator(projected):
+      continue
+    out_ops.append(projected)
+    if repr(op) in labels:
+      out_labels[repr(projected)] = labels[repr(op)] + suffix
+  return out_ops, out_labels
+
+
 class TetraquarkOperators:
   """Projection container for any basis of tetraquark operators at one ``P_tot``.
 
@@ -239,6 +434,17 @@ class TetraquarkOperators:
     return _write_h5(self._representation, irreps, filename, irrep_matrices,
                      self._channel_label, mode, use_generators, **kwargs)
 
+  def project_g_parity(self, g, prune_redundant=True):
+    """Return a new container with the basis projected onto G-parity ``g = ±1``."""
+    ops, labels = project_g_parity(self._basis, g, self._labels)
+    if not ops:
+      raise ValueError("G-parity projection with g={} left an empty basis".format(g))
+    channel = self._channel_label
+    if channel is not None:
+      channel = channel + ("_Gp" if int(g) == 1 else "_Gm")
+    return TetraquarkOperators(ops, labels, prune_redundant=prune_redundant,
+                               channel_label=channel)
+
 
 class DiquarkAntidiquark(TetraquarkOperators):
   """Compact ``[q1 q2][qbar3 qbar4]`` tetraquark operators; see ``diquark_antidiquark_basis``."""
@@ -282,6 +488,8 @@ __all__ = [
     "diquark_antidiquark_field",
     "diquark_antidiquark_basis",
     "meson_meson_basis",
+    "apply_g_parity",
+    "project_g_parity",
     "TetraquarkOperators",
     "DiquarkAntidiquark",
     "MesonMeson",
