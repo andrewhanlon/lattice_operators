@@ -5,8 +5,8 @@ import pytest
 from sympy import Eijk, Matrix
 
 from context import operators  # noqa: F401
-from operators.cubic_rotations import E, Momentum, P0
-from operators.operators import (
+from operators.core.cubic_rotations import E, Momentum, P0
+from operators.core.operators import (
     TRANSPOSED_IRREP_TABLES,
     AntiQuarkField,
     ColorIdx,
@@ -15,7 +15,7 @@ from operators.operators import (
     OperatorRepresentation,
     QuarkField,
 )
-from operators.tetraquark import ANTIDIQUARK_AXIAL, DIQUARK_AXIAL, DiquarkAntidiquark
+from operators.products.tetraquark import ANTIDIQUARK_AXIAL, DIQUARK_AXIAL, DiquarkAntidiquark
 
 
 def _num(m):

@@ -2,8 +2,8 @@ from sympy import KroneckerDelta, Eijk, Array, sqrt
 
 from context import operators
 
-from operators.operators import QuarkField, AntiQuarkField, ColorIdx, DiracIdx
-from operators.tensors import Gamma
+from operators.core.operators import QuarkField, AntiQuarkField, ColorIdx, DiracIdx
+from operators.core.tensors import Gamma
 
 g = Gamma()
 

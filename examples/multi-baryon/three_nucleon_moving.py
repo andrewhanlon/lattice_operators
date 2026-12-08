@@ -1,8 +1,8 @@
 from pprint import pprint
 
-from operators.operators import QuarkField
-from operators.cubic_rotations import P
-from operators.tribaryon import (
+from operators.core.operators import QuarkField
+from operators.core.cubic_rotations import P
+from operators.products.tribaryon import (
     TRIBARYON_SINGLET_AB,
     TriBaryon,
     nucleon_p_spinor,

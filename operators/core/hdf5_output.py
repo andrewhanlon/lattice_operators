@@ -470,9 +470,34 @@ def _next_index(irrep_group, prefix):
   return max(taken) + 1 if taken else 0
 
 
+def _mh_block_sort_key(block):
+  """Canonical MH block order: larger hadrons first, then by type name.
+
+  Grassmann products may canonicalize baryon×meson terms as either ``(3,2)`` or
+  ``(2,3)`` depending on flavor content.  Sorting by slot count (and type)
+  gives every term the same layout without changing elemental coefficients —
+  reconstruction re-applies ``canonical_product_term`` when expanding blocks.
+  """
+  _, slots, _ = block
+  return (-len(slots), _hadron_type(slots)[0])
+
+
+def _normalize_mh_entries(entries):
+  """Reorder multi-hadron blocks so every term shares one hadron-type layout."""
+  normalized = {}
+  for keys, coeff in entries.items():
+    ordered = tuple(sorted(keys, key=_mh_block_sort_key))
+    normalized[ordered] = normalized.get(ordered, 0) + coeff
+  return {k: v for k, v in normalized.items() if abs(v) > FLOAT_TOL}
+
+
 def _encode(entries):
   """``(i_vals, d_vals, attrs)`` for one operator."""
   keys0 = next(iter(entries))
+  if len(keys0) > 1:
+    entries = _normalize_mh_entries(entries)
+    keys0 = next(iter(entries))
+
   d_vals = []
   for coeff in entries.values():
     d_vals.extend((coeff.real, coeff.imag))

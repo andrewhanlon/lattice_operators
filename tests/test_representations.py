@@ -2,8 +2,8 @@ from sympy import Matrix, sqrt
 
 from sympy import *
 from context import operators
-from operators.operators import *
-from operators.cubic_rotations import *
+from operators.core.operators import *
+from operators.core.cubic_rotations import *
 
 
 def _build_delta_representation():

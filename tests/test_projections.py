@@ -1,8 +1,8 @@
 from sympy import Matrix, simplify, S, Eijk
 
 from context import operators  # noqa: F401
-from operators.cubic_rotations import E, Momentum, get_spinor_irrep_matrix
-from operators.operators import QuarkField, ColorIdx, DiracIdx, Operator, OperatorRepresentation
+from operators.core.cubic_rotations import E, Momentum, get_spinor_irrep_matrix
+from operators.core.operators import QuarkField, ColorIdx, DiracIdx, Operator, OperatorRepresentation
 
 
 def _build_delta_representation():

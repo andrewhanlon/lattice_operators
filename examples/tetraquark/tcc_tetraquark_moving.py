@@ -1,7 +1,7 @@
 from sympy import *
-from operators.operators import *
-from operators.cubic_rotations import *
-from operators.tetraquark import (
+from operators.core.operators import *
+from operators.core.cubic_rotations import *
+from operators.products.tetraquark import (
     ANTIDIQUARK_SCALAR,
     DIQUARK_AXIAL,
     MESON_PSEUDOSCALAR,

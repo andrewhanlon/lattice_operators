@@ -4,8 +4,8 @@ import sys
 
 from context import operators
 
-from operators.operators import *
-from operators.cubic_rotations import *
+from operators.core.operators import *
+from operators.core.cubic_rotations import *
 
 
 u = QuarkField.create('u')

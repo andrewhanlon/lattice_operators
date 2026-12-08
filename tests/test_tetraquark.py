@@ -2,9 +2,9 @@ import pytest
 from sympy import S, expand
 
 from context import operators  # noqa: F401
-from operators.cubic_rotations import Momentum, P0
-from operators.operators import AntiQuarkField, Operator, OperatorRepresentation, QuarkField
-from operators.tetraquark import (
+from operators.core.cubic_rotations import Momentum, P0
+from operators.core.operators import AntiQuarkField, Operator, OperatorRepresentation, QuarkField
+from operators.products.tetraquark import (
     ANTIDIQUARK_AXIAL,
     ANTIDIQUARK_SCALAR,
     DIQUARK_AXIAL,

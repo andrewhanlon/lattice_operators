@@ -1,23 +1,25 @@
 # three-baryon operator construction pipeline
 
 from collections import OrderedDict
-from math import isqrt
+from sympy import S
 
-from sympy import Array, Eijk, Matrix, S, simplify
-
-from .operators import ColorIdx, DiracIdx, Operator, OperatorMul, OperatorRepresentation
-from .cubic_rotations import Momentum
-from .dibaryon import (
-    DIBARYON_SPIN_DIRAC_STRUCTURES,
-    SPIN_SINGLET,
-    SPIN_TRIPLET,
-    SPIN_ALL,
-    _constituent_metadata,
-    _write_h5,
-    baryon_field,
+from ..core.cubic_rotations import Momentum
+from ..core.momentum import (
     momentum_shell,
     momentum_shell_pairs,
+    prune_to_independent_basis,
+    write_h5,
 )
+from ..core.operators import DiracIdx, Operator, OperatorMul, OperatorRepresentation
+from ..single.baryon import DIBARYON_SPIN_DIRAC_STRUCTURES, baryon_field
+from .dibaryon import (
+    SPIN_ALL,
+    SPIN_SINGLET,
+    SPIN_TRIPLET,
+    _constituent_metadata,
+)
+
+_write_h5 = write_h5
 
 # Matching the dibaryon naming convention for convenience
 # a "spin index" for the tribaryon is a (spin_ab, k_c) pair encoded as 4*spin_ab + k_c,
@@ -171,32 +173,7 @@ class TriBaryon:
 
     @staticmethod
     def _prune_to_independent_basis(raw_basis, raw_labels):
-        from operators.operators import OperatorBasis
-
-        if not raw_basis:
-            return list(raw_basis), dict(raw_labels)
-
-        full_basis = OperatorBasis(*raw_basis)
-        kept = []
-        kept_indices = []
-        running = None
-        for idx, op in enumerate(raw_basis):
-            vec = Matrix(full_basis.vector(op))
-            trial = vec if running is None else running.row_join(vec)
-            if int(trial.rank()) > (int(running.rank()) if running is not None else 0):
-                kept.append(op)
-                kept_indices.append(idx)
-                running = trial
-
-        kept_label_map = {}
-        for keep_idx in kept_indices:
-            key = repr(raw_basis[keep_idx])
-            if key in raw_labels:
-                kept_label_map[key] = raw_labels[key]
-            else:
-                kept_label_map[key] = key
-
-        return kept, kept_label_map
+        return prune_to_independent_basis(raw_basis, raw_labels)
 
     def little_group_contents(self, nice=True, use_generators=False):
         return self._representation.littleGroupContents(

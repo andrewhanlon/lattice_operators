@@ -4,11 +4,11 @@ import itertools
 
 from context import operators
 
-from operators.cubic_rotations import *
-from operators.operators import QuarkField, DiracIdx, ColorIdx, OperatorRepresentation, Operator
-from operators.tensors import Gamma
-import operators.grassmann as gr
-from operators.grassmann import perform_contractions
+from operators.core.cubic_rotations import *
+from operators.core.operators import QuarkField, DiracIdx, ColorIdx, OperatorRepresentation, Operator
+from operators.core.tensors import Gamma
+import operators.core.grassmann as gr
+from operators.core.grassmann import perform_contractions
 
 g = Gamma()
 

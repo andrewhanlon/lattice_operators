@@ -8,8 +8,8 @@ import single_hadrons as sh
 
 from context import operators
 
-from operators.operators import Operator, OperatorRepresentation
-from operators.cubic_rotations import P, P0
+from operators.core.operators import Operator, OperatorRepresentation
+from operators.core.cubic_rotations import P, P0
 
 
 def main():

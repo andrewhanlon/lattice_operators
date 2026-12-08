@@ -1,8 +1,8 @@
 # tetraquark (two-quark, two-antiquark) operator construction pipeline
 
-from sympy import Eijk, S, eye, Indexed, Add, Mul, expand
+from sympy import Eijk, S, Indexed, Add, Mul, expand
 
-from .operators import (
+from ..core.operators import (
     AntiQuarkField,
     Operator,
     OperatorAdd,
@@ -11,10 +11,26 @@ from .operators import (
     QuarkField,
     parse_quark_symbol,
 )
-from .grassmann import GrassmannIndexed, GrassmannSymbol
-from .cubic_rotations import P0
-from .dibaryon import Dibaryon, _format_momentum, _write_h5, momentum_shell_pairs
-from .tensors import Gamma
+from ..core.grassmann import GrassmannIndexed, GrassmannSymbol
+from ..core.cubic_rotations import P0
+from ..core.momentum import (
+    format_momentum,
+    momentum_shell_pairs,
+    prune_to_independent_basis,
+    write_h5,
+)
+from ..core.tensors import Gamma
+from ..single.meson import (
+    MESON_AXIAL_VECTOR,
+    MESON_GAMMAS,
+    MESON_PSEUDOSCALAR,
+    MESON_SCALAR,
+    MESON_VECTOR,
+    meson_field,
+)
+
+_format_momentum = format_momentum
+_write_h5 = write_h5
 
 _GAMMA = Gamma()
 _C = _GAMMA.chargeConj
@@ -27,28 +43,6 @@ _GAMMA_I = (_GAMMA.one, _GAMMA.two, _GAMMA.three)
 _LIGHT_FLAVORS = frozenset({"u", "d"})
 _ISOSPIN_QUARK = {"u": ("d", S.One), "d": ("u", -S.One)}
 _ISOSPIN_ANTIQUARK = {"u": ("d", S.One), "d": ("u", -S.One)}
-
-# Dirac matrices Gamma for meson bilinears qbar Gamma q, keyed by name.
-MESON_GAMMAS = {
-    "1": eye(4),
-    "g4": _GAMMA.four,
-    "g5": _GAMMA.five,
-    "g4g5": _GAMMA.four * _GAMMA.five,
-    "g1": _GAMMA.one,
-    "g2": _GAMMA.two,
-    "g3": _GAMMA.three,
-    "g4g1": _GAMMA.four * _GAMMA.one,
-    "g4g2": _GAMMA.four * _GAMMA.two,
-    "g4g3": _GAMMA.four * _GAMMA.three,
-    "g5g1": _GAMMA.five * _GAMMA.one,
-    "g5g2": _GAMMA.five * _GAMMA.two,
-    "g5g3": _GAMMA.five * _GAMMA.three,
-}
-
-MESON_SCALAR = ("1",)
-MESON_PSEUDOSCALAR = ("g5",)
-MESON_VECTOR = ("g1", "g2", "g3")
-MESON_AXIAL_VECTOR = ("g5g1", "g5g2", "g5g3")
 
 # Diquark structures C Gamma for eps_abc q_b^T (C Gamma) q_c, which is a color 3bar.
 DIQUARK_GAMMAS = {
@@ -84,19 +78,6 @@ def _structure(table, gamma):
       raise KeyError("unknown Dirac structure '{}'; choose from {}".format(gamma, list(table)))
   return gamma
 
-
-def meson_field(qbar, q, gamma):
-  """Color-singlet bilinear ``sum_c qbar[c, a] Gamma_ab q[c, b]``.
-
-  ``qbar`` is an ``AntiQuarkField``, ``q`` a ``QuarkField`` and ``gamma`` a
-  name from ``MESON_GAMMAS`` or an explicit 4x4 matrix.
-  """
-  entries = _nonzero_entries(_structure(MESON_GAMMAS, gamma))
-  expr = S.Zero
-  for c in range(3):
-    for a, b, coeff in entries:
-      expr += coeff * qbar[c, a] * q[c, b]
-  return expr
 
 
 def diquark_antidiquark_field(q1, q2, qbar3, qbar4, diquark_gamma, antidiquark_gamma):
@@ -375,7 +356,7 @@ class TetraquarkOperators:
     if not operators:
       raise ValueError("Empty tetraquark basis")
     if prune_redundant:
-      operators, labels = Dibaryon._prune_to_independent_basis(operators, labels)
+      operators, labels = prune_to_independent_basis(operators, labels)
     if not operators:
       raise ValueError("All tetraquark operators vanish")
     self._basis = operators

@@ -1,7 +1,7 @@
 from sympy import Eijk, Matrix, S, cancel, expand, gcd, simplify, sign
 
 from context import operators  # noqa: F401
-from operators.cubic_rotations import (
+from operators.core.cubic_rotations import (
     C4y,
     C4z,
     E,
@@ -9,7 +9,7 @@ from operators.cubic_rotations import (
     Momentum,
     conjugate_spin_irrep_accessor,
 )
-from operators.operators import (
+from operators.core.operators import (
     ColorIdx,
     DiracIdx,
     Operator,

@@ -1,7 +1,7 @@
 from sympy import *
-from operators.operators import *
-from operators.cubic_rotations import *
-from operators.hdf5_output import write_projected_operators_h5
+from operators.core.operators import *
+from operators.core.cubic_rotations import *
+from operators.core.hdf5_output import write_projected_operators_h5
 
 u = QuarkField.create('u')
 d = QuarkField.create('d')

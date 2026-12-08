@@ -1,43 +1,39 @@
 # dibaryon operator construction pipeline
 
 from collections import OrderedDict
-from math import isqrt
 
-from sympy import Array, Eijk, Matrix, S, simplify
+from sympy import S, simplify
 
-from .operators import ColorIdx, DiracIdx, Operator, OperatorRepresentation
-from .cubic_rotations import LittleGroup, Momentum, P0, spinor_representation
-from .tensors import Gamma, GammaRep
-
-_GAMMA = Gamma()
-_PARITY_PLUS = _GAMMA.parityPlus
-_C = _GAMMA.chargeConj
-
-DIBARYON_SPIN_DIRAC_STRUCTURES = (
-    Array(_C * _GAMMA.five * _PARITY_PLUS),
-    Array(_C * _GAMMA.one * _PARITY_PLUS),
-    Array(_C * _GAMMA.two * _PARITY_PLUS),
-    Array(_C * _GAMMA.three * _PARITY_PLUS),
+from ..core.momentum import (
+    format_momentum,
+    momentum_shell,
+    momentum_shell_pairs,
+    prune_to_independent_basis,
+    write_h5,
 )
+from ..core.operators import Operator, OperatorRepresentation
+from ..single.baryon import (
+    DIBARYON_SPIN_DIRAC_STRUCTURES,
+    baryon_field,
+    cascade_0_spinor,
+    cascade_minus_spinor,
+    lambda_like_spinor,
+    nucleon_n_spinor,
+    nucleon_p_spinor,
+    single_baryon_dirac_rows,
+    single_baryon_irrep_ops,
+    spin_half_irrep_content,
+)
+
+# Historical private aliases used inside this module / by siblings.
+_format_momentum = format_momentum
+_write_h5 = write_h5
+_SPIN_HALF_IRREP_CACHE = {}
 
 SPIN_SINGLET = (0,)
 SPIN_TRIPLET = (1, 2, 3)
 SPIN_ALL = (0, 1, 2, 3)
 
-
-def baryon_field(q1, q2, q3, alpha):
-    a = ColorIdx("color_a_baryon")
-    b = ColorIdx("color_b_baryon")
-    c = ColorIdx("color_c_baryon")
-    iB = DiracIdx("dirac_i_baryon")
-    jB = DiracIdx("dirac_j_baryon")
-    return (
-        Eijk(a, b, c)
-        * q2[a, iB]
-        * DIBARYON_SPIN_DIRAC_STRUCTURES[0][iB, jB]
-        * q3[b, jB]
-        * q1[c, alpha]
-    )
 
 
 def two_baryon_spin_components(baryon_a_alpha, baryon_b_alpha, alpha):
@@ -128,42 +124,6 @@ def isospin_combinations(channel_components, channel_isospin, target_total_isosp
         )
     )
 
-_MOMENTUM_SHELL_CACHE = {}
-_SPIN_HALF_IRREP_CACHE = {}
-
-def momentum_shell(n):
-    if n < 0:
-        return []
-    if n in _MOMENTUM_SHELL_CACHE:
-        return list(_MOMENTUM_SHELL_CACHE[n])
-
-    shell = []
-    if n == 0:
-        shell.append(Momentum([0, 0, 0]))
-    else:
-        bound = isqrt(n) + 1
-        for x in range(-bound, bound + 1):
-            for y in range(-bound, bound + 1):
-                for z in range(-bound, bound + 1):
-                    if x * x + y * y + z * z == n:
-                        shell.append(Momentum([x, y, z]))
-
-    _MOMENTUM_SHELL_CACHE[n] = list(shell)
-    return list(shell)
-
-
-def momentum_shell_pairs(n_a, n_b, total_momentum):
-    pairs = []
-    for p_a in momentum_shell(n_a):
-        p_b = total_momentum - p_a
-        if p_b.psq == n_b:
-            pairs.append((p_a, p_b))
-    return pairs
-
-
-def _format_momentum(momentum):
-    return "({},{},{})".format(momentum.x, momentum.y, momentum.z)
-
 
 def _format_irrep_content(contents):
     pieces = []
@@ -176,95 +136,7 @@ def _format_irrep_content(contents):
 
 
 def _spin_half_irrep_content(momentum):
-    key = tuple(momentum.reduced_pref)
-    if key in _SPIN_HALF_IRREP_CACHE:
-        return _SPIN_HALF_IRREP_CACHE[key]
-
-    little_group = LittleGroup(False, momentum)
-    old_gamma_rep = spinor_representation.gammaRep
-    spinor_representation.gammaRep = GammaRep.DIRAC_PAULI
-    try:
-        # Positive-parity (upper) 2-spinor block of the Dirac–Pauli representation.
-        rep = {}
-        for rotation in little_group.elements:
-            spinor_mat = Matrix(spinor_representation.rotation(rotation, False))
-            rep[rotation] = Matrix(spinor_mat[:2, :2])
-
-        contents = []
-        for irrep in little_group.irreps:
-            mult = S.Zero
-            for rotation in little_group.elements:
-                mult += (
-                    little_group.getCharacter(irrep, rotation).conjugate()
-                    * rep[rotation].trace()
-                )
-            mult = simplify(mult / S(little_group.order))
-            if mult == 0:
-                continue
-            mult_int = int(mult)
-            if mult != mult_int:
-                raise ValueError(
-                    "spin-1/2 irrep multiplicity is not integral for momentum {}".format(
-                        momentum
-                    )
-                )
-            contents.append((irrep, mult_int))
-    finally:
-        spinor_representation.gammaRep = old_gamma_rep
-
-    info = {
-        "little_group": str(little_group),
-        "irreps": tuple(contents),
-    }
-    _SPIN_HALF_IRREP_CACHE[key] = info
-    return info
-
-
-def single_baryon_dirac_rows(baryon_alpha, alpha, momentum, n_rows=2):
-    """Return the leading ``n_rows`` Dirac components as operators at ``momentum``.
-
-    For spin-1/2 interpolators in the Dirac–Pauli representation the upper
-    components (0,1) span the positive-parity little-group irrep (``G1g`` at
-    rest, ``G1``/``G`` on moving rays).  Using these components — rather than
-    independently LG-projecting at every ray — keeps an Oh orbit of products
-    closed under cubic rotations, which is required for dibaryon projection.
-    """
-    return [
-        Operator(baryon_alpha.subs(alpha, i), momentum) for i in range(n_rows)
-    ]
-
-
-def single_baryon_irrep_ops(baryon_alpha, alpha, momentum, irrep, include_odd_parity=True):
-    """Project a free-Dirac baryon field onto one little-group irrep at ``momentum``.
-
-    Returns a list ``ops[row-1]`` of independent operators for each irrep row.
-    At rest this recovers Dirac components 0,1 as ``G1g`` rows.  At nonzero
-    momentum the rows may be linear combinations (``OperatorAdd``) of Dirac
-    components; those combinations are oriented with reference-ray irrep
-    matrices.
-    """
-    from .cubic_rotations import E as _E
-
-    dirac_ops = [Operator(baryon_alpha.subs(alpha, i), momentum) for i in range(4)]
-    rep = OperatorRepresentation(*dirac_ops)
-    accessor = rep.getDiracPauliIrrepAccessor(include_odd_parity=include_odd_parity)
-    dim = int(rep.little_group.getCharacter(irrep, _E))
-
-    row_ops = []
-    for row in range(1, dim + 1):
-        projected = rep.getLinearlyIndependentProjectedOperators(
-            irrep, row=row, irrep_matrices=accessor, use_generators=True
-        )
-        if not projected:
-            raise ValueError(
-                "No independent operators for {} row {} at momentum {}".format(
-                    irrep, row, momentum
-                )
-            )
-        # Take the positive-parity / first copy when multiple G1 copies appear
-        # (upper vs lower Dirac).
-        row_ops.append(projected[0])
-    return row_ops
+    return spin_half_irrep_content(momentum)
 
 
 def irrep_product_basis(
@@ -535,33 +407,7 @@ class Dibaryon:
 
     @staticmethod
     def _prune_to_independent_basis(raw_basis, raw_labels):
-        from operators.operators import OperatorBasis
-
-        if not raw_basis:
-            return list(raw_basis), dict(raw_labels)
-
-        full_basis = OperatorBasis(*raw_basis)
-        kept = []
-        kept_indices = []
-        running = None
-        for idx, op in enumerate(raw_basis):
-            vec = Matrix(full_basis.vector(op))
-            trial = vec if running is None else running.row_join(vec)
-            if int(trial.rank()) > (int(running.rank()) if running is not None else 0):
-                kept.append(op)
-                kept_indices.append(idx)
-                running = trial
-
-        kept_label_map = {}
-        keys = list(raw_labels.keys())
-        for keep_idx in kept_indices:
-            key = repr(raw_basis[keep_idx])
-            if key in raw_labels:
-                kept_label_map[key] = raw_labels[key]
-            else:
-                kept_label_map[key] = keys[keep_idx] if keep_idx < len(keys) else key
-
-        return kept, kept_label_map
+        return prune_to_independent_basis(raw_basis, raw_labels)
 
     def little_group_contents(self, nice=True, use_generators=False):
         return self._representation.littleGroupContents(
@@ -604,39 +450,6 @@ class Dibaryon:
                          self._channel_label, mode, use_generators, **kwargs)
 
 
-def _write_h5(representation, irreps, filename, irrep_matrices, channel, mode, use_generators,
-              **kwargs):
-    from .hdf5_output import write_projected_operators_h5
-
-    kwargs.setdefault("channel", channel)
-    return write_projected_operators_h5(
-        representation, irreps, filename, irrep_matrices=irrep_matrices, mode=mode,
-        use_generators=use_generators, **kwargs)
-
-
-def lambda_like_spinor(u, d, s):
-    alpha = DiracIdx("alpha_lambda")
-    return baryon_field(s, u, d, alpha), alpha
-
-
-def nucleon_p_spinor(u, d):
-    alpha = DiracIdx("alpha_proton")
-    return baryon_field(u, u, d, alpha), alpha
-
-
-def nucleon_n_spinor(u, d):
-    alpha = DiracIdx("alpha_neutron")
-    return baryon_field(d, u, d, alpha), alpha
-
-
-def cascade_0_spinor(u, s):
-    alpha = DiracIdx("alpha_xi0")
-    return baryon_field(u, s, s, alpha), alpha
-
-
-def cascade_minus_spinor(d, s):
-    alpha = DiracIdx("alpha_xim")
-    return baryon_field(d, s, s, alpha), alpha
 
 
 __all__ = [

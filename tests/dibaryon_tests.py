@@ -14,19 +14,19 @@ from sympy import *
 
 import operators  # noqa: F401  -- ensures the package import is wired up
 
-from operators.operators import QuarkField, DiracIdx, ColorIdx, OperatorRepresentation, Operator, OperatorBasis
-from operators.cubic_rotations import *
-from operators.tensors import Gamma
-import operators.grassmann as gr
+from operators.core.operators import QuarkField, DiracIdx, ColorIdx, OperatorRepresentation, Operator, OperatorBasis
+from operators.core.cubic_rotations import *
+from operators.core.tensors import Gamma
+import operators.core.grassmann as gr
 
 # The Cgamma_X gamma_+ structures and the helpers ``Baryon`` and
 # ``flavor_term`` below mirror the ones implemented as the supported public
-# pipeline in :mod:`operators.dibaryon`.  Existing scripts can keep using
+# pipeline in :mod:`operators.products.dibaryon`.  Existing scripts can keep using
 # the locally-defined ``Baryon``/``flavor_term`` (preserved verbatim for
 # backward compatibility), but new code should prefer
-# ``from operators.dibaryon import baryon_field, two_baryon_spin_components,
+# ``from operators.products.dibaryon import baryon_field, two_baryon_spin_components,
 # Dibaryon, ...``.
-from operators.dibaryon import (  # noqa: F401  -- re-exported for convenience
+from operators.products.dibaryon import (  # noqa: F401  -- re-exported for convenience
     baryon_field,
     two_baryon_spin_components,
     isospin_combinations,
@@ -1040,7 +1040,7 @@ def Baryon(q1, q2, q3, alpha):
 
 
 def modern_pipeline_demo():
-  """Reproduce ``test_P0_A1p(L_L_s_I0, n=1)`` using ``operators.dibaryon``.
+  """Reproduce ``test_P0_A1p(L_L_s_I0, n=1)`` using ``operators.products.dibaryon``.
 
   The legacy hand-built construction sums all six (p, -p) operators with
   ``|p|^2 = 1`` and then verifies the result is ``A1g``.  The pipeline

@@ -1,4 +1,4 @@
-"""Tests for the dibaryon construction pipeline (operators.dibaryon).
+"""Tests for the dibaryon construction pipeline (operators.products.dibaryon).
 
 Verifies that:
 
@@ -20,7 +20,7 @@ from sympy import Matrix, S, simplify
 
 from context import operators  # noqa: F401
 
-from operators.cubic_rotations import (
+from operators.core.cubic_rotations import (
     C2x,
     C4x,
     C4z,
@@ -31,7 +31,7 @@ from operators.cubic_rotations import (
     P0,
     get_bosonic_irrep_matrix,
 )
-from operators.dibaryon import (
+from operators.products.dibaryon import (
     SPIN_SINGLET,
     SPIN_TRIPLET,
     Dibaryon,
@@ -44,7 +44,7 @@ from operators.dibaryon import (
     single_baryon_irrep_ops,
     two_baryon_spin_components,
 )
-from operators.operators import DiracIdx, Operator, OperatorAdd, QuarkField
+from operators.core.operators import DiracIdx, Operator, OperatorAdd, QuarkField
 
 
 # ---------------------------------------------------------------------------
@@ -362,7 +362,7 @@ def test_irrep_product_rest_g1g_matches_spin_singlet_a1g():
         Operator(lam.subs(alpha, 0), P0) * Operator(lam.subs(alpha, 1), P0)
         - Operator(lam.subs(alpha, 1), P0) * Operator(lam.subs(alpha, 0), P0)
     )
-    from operators.operators import OperatorBasis
+    from operators.core.operators import OperatorBasis
 
     basis = OperatorBasis(bbops_singlet, projected[0])
     v_bb = Matrix(basis.vector(bbops_singlet))
@@ -422,7 +422,7 @@ def test_operator_add_allows_mixed_dirac_components():
     lam = baryon_field(s, u, d, alpha)
     o0 = Operator(lam.subs(alpha, 0), P([1, 0, 0]))
     o1 = Operator(lam.subs(alpha, 1), P([1, 0, 0]))
-    from operators.operators import OperatorAdd
+    from operators.core.operators import OperatorAdd
 
     summed = o0 + o1
     assert isinstance(summed, OperatorAdd)

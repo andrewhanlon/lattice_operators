@@ -4,9 +4,9 @@ import pytest
 from sympy import Eijk
 
 from context import operators  # noqa: F401
-from operators.cubic_rotations import Momentum, P0
-from operators.dibaryon import SPIN_SINGLET, Dibaryon, baryon_field, two_baryon_spin_components
-from operators.hdf5_output import (
+from operators.core.cubic_rotations import Momentum, P0
+from operators.products.dibaryon import SPIN_SINGLET, Dibaryon, baryon_field, two_baryon_spin_components
+from operators.core.hdf5_output import (
     default_flavor_order,
     elemental_coefficients,
     flavor_class,
@@ -15,7 +15,7 @@ from operators.hdf5_output import (
     read_operator_group,
     write_projected_operators_h5,
 )
-from operators.operators import (
+from operators.core.operators import (
     AntiQuarkField,
     ColorIdx,
     DiracIdx,
@@ -23,7 +23,7 @@ from operators.operators import (
     OperatorRepresentation,
     QuarkField,
 )
-from operators.tetraquark import (
+from operators.products.tetraquark import (
     ANTIDIQUARK_SCALAR,
     DIQUARK_AXIAL,
     MESON_PSEUDOSCALAR,

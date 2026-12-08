@@ -1,7 +1,7 @@
 from sympy import *
-from operators.operators import *
-from operators.cubic_rotations import *
-from operators.dibaryon import (
+from operators.core.operators import *
+from operators.core.cubic_rotations import *
+from operators.products.dibaryon import (
     SPIN_SINGLET,
     Dibaryon,
     baryon_field,
